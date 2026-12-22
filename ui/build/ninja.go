@@ -237,6 +237,25 @@ func runNinja(ctx Context, config Config, ninjaArgs []string) {
 		cmd.Args = append(cmd.Args, strings.Fields(extra)...)
 	}
 
+	// hermes: keep-going. Report every failing target in one run instead of
+	// aborting at the first. NINJA_ARGS cannot be used for this because
+	// cmd.Environment is an allowlisted copy, so the variable is invisible
+	// here. Skipped for -t/-d tooling invocations, which take no -k.
+	toolMode := false
+	for _, a := range cmd.Args {
+		// Only -t marks a tool invocation (`ninja -t targets`, `-t commands`).
+		// Testing -d here was wrong: ninja is always given
+		// `-d keepdepfile -d stats`, which made toolMode permanently true and
+		// -k was never appended.
+		if a == "-t" || strings.HasPrefix(a, "-t") {
+			toolMode = true
+			break
+		}
+	}
+	if !toolMode {
+		cmd.Args = append(cmd.Args, "-k", "0")
+	}
+
 	ninjaHeartbeatDuration := time.Minute * 5
 	// Get the ninja heartbeat interval from the environment before it's filtered away later.
 	if overrideText, ok := cmd.Environment.Get("NINJA_HEARTBEAT_INTERVAL"); ok {
